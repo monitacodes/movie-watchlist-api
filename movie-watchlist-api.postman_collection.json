@@ -1,0 +1,169 @@
+{
+  "info": {
+    "name": "Movie Watchlist API",
+    "description": "All endpoints for the Movie Watchlist API (Express, in-memory).\n\nSet the `baseUrl` collection variable if your server runs on a different port (default http://localhost:3000).\n\nBody note: POST/PATCH send data in the request BODY (x-www-form-urlencoded here), not the URL query string. Only GET uses query params (?search=, ?watched=).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3000",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "Root info",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/",
+          "host": ["{{baseUrl}}"],
+          "path": [""]
+        },
+        "description": "Health/info endpoint. Returns the app name and current time."
+      }
+    },
+    {
+      "name": "List all movies",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/movies",
+          "host": ["{{baseUrl}}"],
+          "path": ["movies"]
+        },
+        "description": "Returns every movie in the watchlist."
+      }
+    },
+    {
+      "name": "Search movies by title",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/movies?search=Matrix",
+          "host": ["{{baseUrl}}"],
+          "path": ["movies"],
+          "query": [
+            {
+              "key": "search",
+              "value": "Matrix",
+              "description": "Case-sensitive substring match on the title."
+            }
+          ]
+        },
+        "description": "Filters the list to movies whose title contains the search text."
+      }
+    },
+    {
+      "name": "Filter movies by watched",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/movies?watched=false",
+          "host": ["{{baseUrl}}"],
+          "path": ["movies"],
+          "query": [
+            {
+              "key": "watched",
+              "value": "false",
+              "description": "true = only watched, false = only unwatched."
+            }
+          ]
+        },
+        "description": "Keeps only watched or only unwatched movies."
+      }
+    },
+    {
+      "name": "Get one movie by id",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/movies/1",
+          "host": ["{{baseUrl}}"],
+          "path": ["movies", "1"]
+        },
+        "description": "Returns the movie with that id, or 404 if not found."
+      }
+    },
+    {
+      "name": "Create movie",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "body": {
+          "mode": "urlencoded",
+          "urlencoded": [
+            { "key": "title", "value": "Rambo", "type": "text" },
+            { "key": "watched", "value": "true", "type": "text" },
+            { "key": "rating", "value": "6", "type": "text" }
+          ]
+        },
+        "url": {
+          "raw": "{{baseUrl}}/movies",
+          "host": ["{{baseUrl}}"],
+          "path": ["movies"]
+        },
+        "description": "Adds a movie. title is required; watched and rating are optional (rating 0-10). Data goes in the BODY, not the URL. Returns 201."
+      }
+    },
+    {
+      "name": "Create movie (JSON body)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Blade Runner 2049\",\n  \"watched\": true,\n  \"rating\": 9\n}",
+          "options": { "raw": { "language": "json" } }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/movies",
+          "host": ["{{baseUrl}}"],
+          "path": ["movies"]
+        },
+        "description": "Same as Create movie, but sending a JSON body. Note: watched must be the string \"true\" to count as watched when sent via urlencoded; with JSON a real boolean works too."
+      }
+    },
+    {
+      "name": "Update movie",
+      "request": {
+        "method": "PATCH",
+        "header": [],
+        "body": {
+          "mode": "urlencoded",
+          "urlencoded": [
+            { "key": "watched", "value": "true", "type": "text" },
+            { "key": "rating", "value": "8", "type": "text" }
+          ]
+        },
+        "url": {
+          "raw": "{{baseUrl}}/movies/3",
+          "host": ["{{baseUrl}}"],
+          "path": ["movies", "3"]
+        },
+        "description": "Partially updates a movie. Any of title, watched, rating may be sent. Title is NOT required on update. Returns 200, or 404 if the id does not exist."
+      }
+    },
+    {
+      "name": "Delete movie",
+      "request": {
+        "method": "DELETE",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/movies/8",
+          "host": ["{{baseUrl}}"],
+          "path": ["movies", "8"]
+        },
+        "description": "Removes a movie by id. Returns 200, or 404 if not found."
+      }
+    }
+  ]
+}

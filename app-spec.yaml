@@ -1,0 +1,275 @@
+spec_version: 1
+
+# Derived by /clone-app-from-spec from the FSD11 Task Manager clone-spec.yaml.
+# The donor supplied the METHOD (stack + architecture + style); the prompt
+# supplied the DOMAIN (movies instead of tasks).
+
+project:
+  name: movie-watchlist-api
+  one_liner: >
+    A minimal Express REST API to list, search, add, update, and delete movies
+    in a watchlist, tracking a watched flag and a rating, kept in memory.
+  description: >
+    Movie Watchlist is a small backend teaching project patterned on the Task
+    Manager API. It exposes a RESTful CRUD API over a collection of movies, each
+    with an id, title, watched flag, and rating (0-10). Data lives in a plain
+    in-memory object (no database), so changes reset on restart. It is organized
+    into the classic Express layers (routes -> controllers -> data) plus a
+    request logger and a body validator, and uses a consistent { status,
+    data | message } response envelope.
+  domain: api
+  primary_user_action: >
+    Send HTTP requests to /movies endpoints to manage a movie watchlist
+    (list, get one, create, update, delete, search by title, filter by watched).
+
+stack:
+  languages:
+    - name: JavaScript
+      version: "ES2022 (ESM)"
+      role: primary
+  runtime: node
+  frameworks:
+    - name: Express
+      version: "^5.2.1"
+      why: HTTP server, routing, and middleware pipeline
+  package_manager: npm
+  build_tools: []
+  entry_points:
+    - file: index.js
+      kind: server-entry
+
+features:
+  - id: list-movies
+    name: List all movies
+    description: Returns every movie in the store.
+    inputs: GET /movies with no body.
+    outputs: 200 JSON { status: 'SUCCESS', data: [movie, ...] }.
+    source_files: [controllers/movie.controller.js, routes/movie.routes.js]
+    depends_on: []
+    notes: Same handler powers search-movies and filter-watched via query params.
+
+  - id: search-movies
+    name: Search movies by title
+    description: Filters the list to movies whose title contains the search text.
+    inputs: GET /movies?search=<text>.
+    outputs: 200 JSON { status: 'SUCCESS', data: [matching movies] }.
+    source_files: [controllers/movie.controller.js]
+    depends_on: [list-movies]
+    notes: Case-sensitive substring match (String.includes), donor idiom preserved.
+
+  - id: filter-watched
+    name: Filter movies by watched status
+    description: Keeps only watched or only unwatched movies.
+    inputs: GET /movies?watched=true or ?watched=false.
+    outputs: 200 JSON { status: 'SUCCESS', data: [filtered movies] }.
+    source_files: [controllers/movie.controller.js]
+    depends_on: [list-movies]
+    notes: New domain feature; the query string is compared to the boolean field.
+
+  - id: get-movie
+    name: Get a single movie by id
+    description: Returns one movie matched by id.
+    inputs: GET /movies/:id.
+    outputs: 200 { status:'SUCCESS', data: movie } or 404 { status:'FAILED', message:'Movie not found' }.
+    source_files: [controllers/movie.controller.js]
+    depends_on: []
+    notes: Loose equality (id == :id) so string route param matches numeric id.
+
+  - id: create-movie
+    name: Create a movie
+    description: Adds a movie with title, optional watched and rating; auto id.
+    inputs: POST /movies with body fields title (required), watched, rating.
+    outputs: 201 JSON { status: 'SUCCESS', message: 'Movie created' }.
+    source_files: [controllers/movie.controller.js, middlewares/validator.middleware.js]
+    depends_on: []
+    notes: >
+      id from incrementing idCounter (starts at 9). watched defaults false,
+      rating defaults 0. Body must pass validation first. Returns a message,
+      not the created movie (donor idiom).
+
+  - id: update-movie
+    name: Update a movie
+    description: Partially updates title, watched, and/or rating.
+    inputs: PATCH /movies/:id with any of title, watched, rating.
+    outputs: 200 { status:'SUCCESS', message:'Movie updated' } or 404.
+    source_files: [controllers/movie.controller.js, middlewares/validator.middleware.js]
+    depends_on: [get-movie]
+    notes: >
+      Each field applied only if present. watched=false turns it off, any other
+      present value turns it on. Title NOT required on update (improvement over
+      the donor, which required it on PATCH).
+
+  - id: delete-movie
+    name: Delete a movie
+    description: Removes a movie by id.
+    inputs: DELETE /movies/:id.
+    outputs: 200 { status:'SUCCESS', message:'Movie deleted' } or 404.
+    source_files: [controllers/movie.controller.js]
+    depends_on: [get-movie]
+    notes: Reassigns MOVIES to a filtered array (loose !=); 404s if absent.
+
+  - id: request-logger
+    name: Request logging middleware
+    description: Logs method, url, and final status once the response finishes.
+    inputs: Every incoming request.
+    outputs: Console line "<METHOD> <URL> <STATUS>".
+    source_files: [middlewares/logger.middleware.js]
+    depends_on: []
+    notes: Registered app-wide; logs on the response 'finish' event.
+
+  - id: movie-validation
+    name: Movie body validation middleware
+    description: Rejects invalid create/update bodies.
+    inputs: Body fields title and rating.
+    outputs: 400 JSON { status:'FAILED', message } when invalid; else next().
+    source_files: [middlewares/validator.middleware.js]
+    depends_on: []
+    notes: >
+      Title required only on POST (non-empty). Rating, if present, must be a
+      number 0-10. Adapted from the donor's 5-char title rule.
+
+  - id: root-info
+    name: Root info endpoint
+    description: Health/info endpoint returning app name and current time.
+    inputs: GET /.
+    outputs: 200 JSON { name: 'Movie Watchlist API', time: <timestamp> }.
+    source_files: [index.js]
+    depends_on: []
+
+architecture:
+  layers:
+    - name: entry
+      responsibility: Bootstraps Express, registers global middleware (body parsers, logger), mounts routes, defines root endpoint, listens on 3000.
+      source_dirs: [.]
+    - name: routes
+      responsibility: Maps HTTP method + path to controllers, inserting the validator on create/update.
+      source_dirs: [routes]
+    - name: controllers
+      responsibility: Reads params/query/body, mutates the store, sends JSON responses.
+      source_dirs: [controllers]
+    - name: middlewares
+      responsibility: Cross-cutting concerns — request logging and body validation.
+      source_dirs: [middlewares]
+    - name: data
+      responsibility: In-memory movie store (array + id counter) shared as a singleton.
+      source_dirs: [data]
+  data_flow: >
+    A request enters index.js, passes through the body parsers then the logger,
+    and is routed by movie.routes.js. Create/update requests first pass through
+    validateMovieBody. The controller reads req.params/query/body, reads or
+    mutates the shared data.MOVIES array, and responds with a JSON envelope.
+  state_management: >
+    A single in-memory object (data/movies.js) exported as a module singleton
+    and mutated by every controller. State resets on restart; no persistence.
+  external_services: []
+
+semantics:
+  core_concepts:
+    - name: Movie
+      meaning: A film in the watchlist with a watched flag and a rating.
+    - name: Response envelope
+      meaning: JSON with status 'SUCCESS'|'FAILED' plus data or a message.
+  data_models:
+    - name: Movie
+      fields:
+        - { name: id, type: number, meaning: unique identifier }
+        - { name: title, type: string, meaning: the movie's name }
+        - { name: watched, type: boolean, meaning: watched or not }
+        - { name: rating, type: number, meaning: score 0-10, 0 = unrated }
+      source: data/movies.js
+    - name: Store
+      fields:
+        - { name: MOVIES, type: Movie[], meaning: the list of all movies }
+        - { name: idCounter, type: number, meaning: next id to assign (starts at 9) }
+      source: data/movies.js
+
+key_functions:
+  - name: getMovies
+    signature: "(req, res) => void"
+    purpose: List movies, optionally filtered by ?search= and/or ?watched=.
+    side_effects: none
+    source: controllers/movie.controller.js
+  - name: getMovie
+    signature: "(req, res) => void"
+    purpose: Return one movie by id or 404.
+    side_effects: none
+    source: controllers/movie.controller.js
+  - name: createMovie
+    signature: "(req, res) => void"
+    purpose: Create a movie with auto id, defaults watched=false, rating=0; 201.
+    side_effects: Mutates MOVIES (push) and increments idCounter.
+    source: controllers/movie.controller.js
+  - name: updateMovie
+    signature: "(req, res) => void"
+    purpose: Update title/watched/rating by id or 404.
+    side_effects: Mutates the matched movie in place.
+    source: controllers/movie.controller.js
+  - name: deleteMovie
+    signature: "(req, res) => void"
+    purpose: Remove a movie by id or 404.
+    side_effects: Reassigns MOVIES to a filtered array.
+    source: controllers/movie.controller.js
+  - name: logger
+    signature: "(req, res, next) => void"
+    purpose: Log method/url/status when the response finishes.
+    side_effects: Writes to console.
+    source: middlewares/logger.middleware.js
+  - name: validateMovieBody
+    signature: "(req, res, next) => void"
+    purpose: Require a title on create and a valid rating; else 400.
+    side_effects: none
+    source: middlewares/validator.middleware.js
+
+style_observed:
+  naming:
+    files: kebab-case with role suffix (movie.controller.js, logger.middleware.js)
+    variables: camelCase
+    types: none (plain objects)
+    constants: UPPER_SNAKE (MOVIES)
+  formatting:
+    indent: 2-space
+    quotes: single
+    semicolons: false
+  idioms: >
+    Layered Express structure; named exports for handlers, default export for the
+    data singleton and router; consistent { status, data|message } envelope;
+    loose equality for id comparison; early-return 404 guards.
+  comment_density: medium
+  file_organization: >
+    One folder per layer (routes, controllers, middlewares, data); entry index.js
+    at the root wires everything together.
+
+style_target:
+  goal: beginner-tutorial
+  rules:
+    - Prefer the clearest construct over the cleverest.
+    - Descriptive, unabbreviated names.
+    - Small functions that each do one obvious thing.
+    - A short comment above every non-trivial function explaining the "why".
+    - Keep the same language and framework as the source.
+    - Avoid advanced/obscure language features when a plain one works.
+    - Flatten needless indirection, but never remove a feature to do so.
+
+dependencies:
+  runtime:
+    - express: HTTP server, routing, and middleware pipeline
+  dev: []
+config:
+  env_vars: []
+  files:
+    - package.json (type: module; declares the express dependency; start script)
+    - .gitignore (ignores node_modules)
+
+testing:
+  framework: null
+  style: No automated tests; verified via curl smoke tests.
+  source_dirs: []
+
+build_plan:
+  target_dir: movie-watchlist-api
+  additions: []
+  acceptance:
+    - Every feature id above is implemented and runnable.
+    - The app installs and starts with npm install; npm start.
+    - Each feature is reachable via HTTP requests to /movies.
+    - The { status, data|message } response envelope is preserved.
