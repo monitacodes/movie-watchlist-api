@@ -1,5 +1,7 @@
 # Movie Watchlist API
 
+**Live demo:** https://monitacodes.github.io/movie-watchlist-api/
+
 A minimal **Express REST API** for a movie watchlist. You can list, search, add,
 update, and delete movies. Each movie tracks whether you've **watched** it and
 its **rating** (0–10).
